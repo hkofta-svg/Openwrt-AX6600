@@ -200,8 +200,7 @@ jobs:
       - name: Update Feeds
         run: |
           cd ./wrt/
-       
-       echo "src-git awg https://github.com" >> feeds.conf.default
+          echo "src-git awg https://github.com" >> feeds.conf.default
           ./scripts/feeds update -a
           ./scripts/feeds install -a
           # 额外强制安装缺失的 python 依赖
