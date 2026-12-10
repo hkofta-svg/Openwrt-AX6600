@@ -200,9 +200,8 @@ jobs:
       - name: Update Feeds
         run: |
           cd ./wrt/
-       # Add the AWG3 repository start
-       # echo "src-git awg https://github.com" >> feeds.conf.default
-       # Add the AWG3 repository end
+       
+       echo "src-git awg https://github.com" >> feeds.conf.default
           ./scripts/feeds update -a
           ./scripts/feeds install -a
           # 额外强制安装缺失的 python 依赖
