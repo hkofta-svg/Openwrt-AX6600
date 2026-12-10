@@ -201,7 +201,7 @@ jobs:
         run: |
           cd ./wrt/
        # Add the AWG3 repository start
-       echo "src-git awg https://github.com" >> feeds.conf.default
+       # echo "src-git awg https://github.com" >> feeds.conf.default
        # Add the AWG3 repository end
           ./scripts/feeds update -a
           ./scripts/feeds install -a
