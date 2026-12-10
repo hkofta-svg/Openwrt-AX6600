@@ -200,6 +200,7 @@ jobs:
       - name: Update Feeds
         run: |
           cd ./wrt/
+          
           echo "src-git awg https://github.com" >> feeds.conf.default
           ./scripts/feeds update -a
           ./scripts/feeds install -a
