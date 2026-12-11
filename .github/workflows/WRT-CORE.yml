@@ -199,7 +199,7 @@ jobs:
 
       - name: Add AmneziaWG feed  # ← 新加的
         run: |
-          echo "src-git awg https://github.com" >> feeds.conf.default
+          echo 'src-git amnezia https://github.com/amnezia-vpn/amneziawg-openwrt' >> feeds.conf.default
           
       - name: Update Feeds
         run: |
