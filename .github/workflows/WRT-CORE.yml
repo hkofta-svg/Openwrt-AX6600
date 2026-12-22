@@ -196,7 +196,12 @@ jobs:
           else
             echo "caches missed!"
           fi
-
+          
+      - name: Add AmneziaWG feed  # ← 新加的
+        run: |
+          echo 'src-git amnezia https://github.com/amnezia-vpn/amneziawg-openwrt' >> feeds.conf.default
+          # end AmneziaWG feed
+          
       - name: Update Feeds
         run: |
           cd ./wrt/
