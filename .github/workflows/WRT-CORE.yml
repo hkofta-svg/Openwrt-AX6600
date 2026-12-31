@@ -206,6 +206,7 @@ jobs:
         run: |
           cd ./wrt/
 
+          "$GITHUB_WORKSPACE/.github/scripts/filter-disabled-feeds.sh"
           ./scripts/feeds update -a
           ./scripts/feeds install -a
           # 额外强制安装缺失的 python 依赖
@@ -232,6 +233,7 @@ jobs:
 
           cd $GITHUB_WORKSPACE/wrt/
           $GITHUB_WORKSPACE/.github/scripts/prepare-i2c-tools.sh
+          $GITHUB_WORKSPACE/.github/scripts/prepare-shadowsocks-rust.sh
 
       - name: Custom Settings
         run: |
@@ -251,6 +253,18 @@ jobs:
 
           make defconfig -j$(nproc)
           make clean -j$(nproc)
+
+          # 若 defconfig 传递选中了依赖 libstd-rust / rust/host 的非显式命名软件包，自动切换为主线预编译 Rust 工具链并重算依赖
+          if [ -f include/rust-values.mk ] && [ ! -f feeds/packages/lang/rust/rust-values.mk ] && [ -f tmp/.packageinfo ] && [ -f .config ]; then
+            if ! grep -q "^CONFIG_USE_RUST_TOOLCHAIN=y" .config; then
+              NEED_RUST_PKG=$("$GITHUB_WORKSPACE/.github/scripts/rust-toolchain-policy.sh" find-rust-pkg .config tmp/.packageinfo || true)
+              if [ -n "$NEED_RUST_PKG" ]; then
+                echo "检测到已选软件包 ($NEED_RUST_PKG) 依赖 Rust 工具链，自动启用预编译 Rust 工具链..."
+                "$GITHUB_WORKSPACE/.github/scripts/rust-toolchain-policy.sh" apply-policy prebuilt .config
+                make defconfig -j$(nproc)
+              fi
+            fi
+          fi
 
           echo "=== 正在执行 .config 配置断言校验 ==="
           FAIL=0
@@ -353,6 +367,49 @@ jobs:
           fi
 
           rm -f .config.seed
+
+          # 7. Rust 工具链与内核安全边界断言
+          if grep -q "^CONFIG_KERNEL_RUST=y" .config; then
+            echo "::error::断言失败: 检测到 CONFIG_KERNEL_RUST=y，严禁向路由器内核引入 Rust 编译！"
+            FAIL=1
+          fi
+          if grep -qE "^CONFIG_(BUILD_BINDGEN|USE_CBINDGEN|USE_CORROSION|MESA_RUST)=y" .config; then
+            echo "::error::断言失败: 检测到无关 Rust 宿主工具或 Mesa Rust (bindgen/cbindgen/corrosion/MESA_RUST) 被启用！"
+            grep -E "^CONFIG_(BUILD_BINDGEN|USE_CBINDGEN|USE_CORROSION|MESA_RUST)=y" .config
+            FAIL=1
+          fi
+          if grep -qE "^CONFIG_(USE_LLVM_BUILD|RUST_TOOLCHAIN_BUILD)=y" .config; then
+            echo "::error::断言失败: 检测到源码自编译慢速工具链开关 (USE_LLVM_BUILD/RUST_TOOLCHAIN_BUILD) 被启用！"
+            grep -E "^CONFIG_(USE_LLVM_BUILD|RUST_TOOLCHAIN_BUILD)=y" .config
+            FAIL=1
+          fi
+          if [ -f "include/rust-values.mk" ] && [ ! -f "feeds/packages/lang/rust/rust-values.mk" ]; then
+            HAS_RUST_PKG=0
+            HAS_RUST_PKG_NAME=$("$GITHUB_WORKSPACE/.github/scripts/rust-toolchain-policy.sh" find-selected-rust-pkg .config tmp/.packageinfo || true)
+            if [ -n "$HAS_RUST_PKG_NAME" ]; then
+              HAS_RUST_PKG=1
+            fi
+
+            if [ "$HAS_RUST_PKG" -eq 1 ]; then
+              if ! grep -q "^CONFIG_USE_RUST_TOOLCHAIN=y" .config; then
+                echo "::error::断言失败: 已选中 Rust 软件包但未启用 CONFIG_USE_RUST_TOOLCHAIN=y（feeds/packages/lang/rust 已移除）！"
+                FAIL=1
+              fi
+              if ! grep -q "^CONFIG_USE_RUST_PREBUILT=y" .config; then
+                echo "::error::断言失败: 已启用 Rust 工具链但未选用预编译模式 CONFIG_USE_RUST_PREBUILT=y！"
+                FAIL=1
+              fi
+              if grep -q "^CONFIG_RUST_PREFER_DYNAMIC=y" .config && ! grep -q "^CONFIG_PACKAGE_libstd-rust=y" .config; then
+                echo "::error::断言失败: 启用了 CONFIG_RUST_PREFER_DYNAMIC=y 但未选入 libstd-rust，将导致运行时缺少 libstd.so！"
+                FAIL=1
+              fi
+            else
+              if grep -q "^CONFIG_USE_RUST_TOOLCHAIN=y" .config; then
+                echo "::error::断言失败: 当前配置未选中任何 Rust 软件包，不应启用 CONFIG_USE_RUST_TOOLCHAIN=y！"
+                FAIL=1
+              fi
+            fi
+          fi
 
           if [[ $FAIL -ne 0 ]]; then
             echo "::error::配置断言校验失败，终止构建！"
